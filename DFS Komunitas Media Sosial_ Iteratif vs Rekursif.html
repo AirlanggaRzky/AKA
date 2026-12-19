@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>DFS Komunitas Media Sosial: Iteratif vs Rekursif</title>
+<meta name="claude:search" content="Aplikasi benchmark Depth-First Search pada graf pertemanan media sosial. Membandingkan DFS iteratif dan rekursif untuk menemukan komunitas (connected component), dengan tabel running time dan grafik. Mendukung unggah dataset Stanford SNAP ego-Facebook atau graf sintetis serupa. Tugas besar Analisis Kompleksitas Algoritma.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f5f7fa;--surface:#fff;--ink:#14202e;--muted:#5b6b7c;--line:#d6dde5;--iter:#0b7a75;--rec:#c2410c;--btn:#14202e;--btnink:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1820;--surface:#16222e;--ink:#e6edf3;--muted:#93a4b5;--line:#2a3a4a;--iter:#3cc9c0;--rec:#fb923c;--btn:#e6edf3;--btnink:#0f1820;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1820;--surface:#16222e;--ink:#e6edf3;--muted:#93a4b5;--line:#2a3a4a;--iter:#3cc9c0;--rec:#fb923c;--btn:#e6edf3;--btnink:#0f1820;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1040px;margin:0 auto;padding:28px 18px 60px}
+h1{font:700 clamp(1.5rem,4vw,2.2rem)/1.2 "IBM Plex Serif",Georgia,serif;margin:0 0 6px}
+h2{font:600 1.1rem/1.3 "IBM Plex Serif",Georgia,serif;margin:0 0 12px}
+p.lead{color:var(--muted);margin:0 0 22px;max-width:70ch}
+section{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:18px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+label{display:block;font-size:.88rem;color:var(--muted);margin-bottom:4px}
+input[type=text],input[type=number],select,input[type=file]{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);font:inherit}
+.radios{display:flex;gap:16px;flex-wrap:wrap;padding-top:6px}
+.radios label{display:flex;gap:6px;align-items:center;color:var(--ink);margin:0}
+button{background:var(--btn);color:var(--btnink);border:0;border-radius:4px;padding:10px 20px;font:600 1rem inherit;cursor:pointer}
+button:disabled{opacity:.5;cursor:wait}
+:focus-visible{outline:3px solid var(--iter);outline-offset:2px}
+.stats{display:flex;flex-wrap:wrap;gap:22px;margin-top:12px;color:var(--muted);font-size:.92rem}
+.stats b{color:var(--ink);font-size:1.15rem;display:block}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:.92rem}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:600}
+td.i{color:var(--iter);font-weight:600}td.r{color:var(--rec);font-weight:600}
+.chartbox{position:relative;height:340px}
+.msg{color:var(--muted);font-size:.9rem;margin-top:8px}
+.err{color:var(--rec)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>DFS pada graf pertemanan: iteratif vs rekursif</h1>
+<p class="lead">Menelusuri seluruh akun yang terhubung dari satu akun awal untuk menemukan komunitas pengguna. Kompleksitas teoretis kedua algoritma: O(V + E).</p>
+
+<section>
+<h2>1. Dataset graf</h2>
+<div class="grid">
+<div><label for="src">Sumber data</label>
+<select id="src"><option value="syn">Sintetis (mirip ego-Facebook, 4039 akun)</option><option value="file">Unggah facebook_combined.txt (Stanford SNAP)</option></select></div>
+<div id="fbox" hidden><label for="file">Berkas daftar sisi (satu baris: "id1 id2")</label><input type="file" id="file" accept=".txt,.csv,.edges"></div>
+</div>
+<div class="stats" id="gstats"></div>
+<p class="msg" id="gmsg"></p>
+</section>
+
+<section>
+<h2>2. Pengaturan uji</h2>
+<div class="grid">
+<div><label>Algoritma</label>
+<div class="radios">
+<label><input type="radio" name="algo" value="iter"> Iteratif</label>
+<label><input type="radio" name="algo" value="rec"> Rekursif</label>
+<label><input type="radio" name="algo" value="both" checked> Keduanya</label></div></div>
+<div><label for="sizes">Ukuran input (jumlah akun), pisahkan dengan koma</label>
+<input type="text" id="sizes" value="10,50,100,250,500,1000,2000,3000,4039"></div>
+<div><label for="mode">Cakupan penelusuran</label>
+<select id="mode"><option value="all">Seluruh komponen (semua komunitas)</option><option value="one">Satu komponen dari akun awal</option></select></div>
+<div><label for="start">Akun awal (id)</label><input type="number" id="start" value="0" min="0"></div>
+<div><label for="reps">Pengulangan per ukuran (dirata-rata)</label><input type="number" id="reps" value="20" min="1" max="500"></div>
+</div>
+<p style="margin:16px 0 0"><button id="run">Jalankan benchmark</button></p>
+<p class="msg" id="rmsg"></p>
+</section>
+
+<section>
+<h2>3. Tabel running time</h2>
+<div class="tw"><table id="tbl"><thead><tr><th>Input (V)</th><th>E</th><th>Iteratif (ms)</th><th>Rekursif (ms)</th><th>Rekursif / Iteratif</th><th>Komponen</th><th>Terbesar</th></tr></thead><tbody><tr><td colspan="7" style="text-align:left;color:var(--muted)">Belum ada hasil. Jalankan benchmark.</td></tr></tbody></table></div>
+</section>
+
+<section>
+<h2>4. Grafik running time</h2>
+<div class="chartbox"><canvas id="chart"></canvas></div>
+<p class="msg">Sumbu x: jumlah akun (V). Sumbu y: rata-rata waktu (ms). Pertumbuhan linear terhadap V + E menegaskan kelas O(V + E).</p>
+</section>
+</div>
+
+<script>
+(function(){
+var G={n:0,eu:null,ev:null};
+var chart=null;
+function $(id){return document.getElementById(id)}
+
+// RNG & synthetic ego-network-like graph: dense communities + a few bridges
+function rng(s){return function(){s|=0;s=s+0x6D2B79F5|0;var t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function synth(){
+  var N=4039,r=rng(42),U=[],V=[],seen=new Set();
+  function add(a,b){if(a===b)return;if(a>b){var t=a;a=b;b=t}var k=a*N+b;if(seen.has(k))return;seen.add(k);U.push(a);V.push(b)}
+  var start=0;
+  while(start<N){
+    var size=Math.min(N-start,60+Math.floor(r()*260)),end=start+size;
+    for(var i=start;i<end;i++){
+      var k=Math.max(2,Math.round(14+r()*16));
+      for(var j=0;j<k;j++){add(i,start+Math.floor(r()*size))}
+      if(r()<0.04)add(i,Math.floor(r()*N));
+    }
+    if(start>0)add(start,start-1-Math.floor(r()*20));
+    start=end;
+  }
+  G={n:N,eu:Int32Array.from(U),ev:Int32Array.from(V)};
+}
+function parse(text){
+  var map=new Map(),U=[],V=[],seen=new Set();
+  function id(x){var v=map.get(x);if(v===undefined){v=map.size;map.set(x,v)}return v}
+  text.split(/\r?\n/).forEach(function(l){
+    var p=l.trim().split(/[\s,]+/);if(p.length<2||isNaN(+p[0])||isNaN(+p[1]))return;
+    var a=id(+p[0]),b=id(+p[1]);if(a===b)return;if(a>b){var t=a;a=b;b=t}
+    var k=a+","+b;if(seen.has(k))return;seen.add(k);U.push(a);V.push(b)});
+  if(!U.length)throw new Error("Tidak ada sisi valid pada berkas.");
+  G={n:map.size,eu:Int32Array.from(U),ev:Int32Array.from(V)};
+}
+function showG(){
+  $("gstats").innerHTML='<div><b>'+G.n.toLocaleString("id-ID")+'</b>akun (V)</div><div><b>'+G.eu.length.toLocaleString("id-ID")+'</b>pertemanan (E)</div>';
+  $("start").max=G.n-1;
+}
+
+// Build CSR for induced subgraph on nodes 0..n-1
+function csr(n){
+  var deg=new Int32Array(n+1),m=0,i;
+  for(i=0;i<G.eu.length;i++){var a=G.eu[i],b=G.ev[i];if(a<n&&b<n){deg[a]++;deg[b]++;m++}}
+  var off=new Int32Array(n+1);for(i=0;i<n;i++)off[i+1]=off[i]+deg[i];
+  var pos=off.slice(0,n),adj=new Int32Array(off[n]);
+  for(i=0;i<G.eu.length;i++){var a=G.eu[i],b=G.ev[i];if(a<n&&b<n){adj[pos[a]++]=b;adj[pos[b]++]=a}}
+  return{n:n,off:off,adj:adj,m:m};
+}
+
+// DFS iteratif: tumpukan eksplisit + penunjuk tetangga
+function dfsIter(g,s,u){
+  var n=g.n,off=g.off,adj=g.adj,vis=new Uint8Array(n),ptr=new Int32Array(n),stack=new Int32Array(n);
+  var comps=0,big=0,i;
+  function from(r){
+    var sp=0,size=1;stack[0]=r;vis[r]=1;ptr[r]=off[r];
+    while(sp>=0){
+      var v=stack[sp];
+      if(ptr[v]<off[v+1]){var w=adj[ptr[v]++];if(!vis[w]){vis[w]=1;ptr[w]=off[w];stack[++sp]=w;size++}}
+      else sp--;
+    }
+    return size;
+  }
+  if(!u){var z=from(s);return{comps:1,big:z}}
+  var z0=from(s);comps=1;big=z0;
+  for(i=0;i<n;i++)if(!vis[i]){var z=from(i);comps++;if(z>big)big=z}
+  return{comps:comps,big:big};
+}
+// DFS rekursif
+function dfsRec(g,s,u){
+  var n=g.n,off=g.off,adj=g.adj,vis=new Uint8Array(n),size;
+  function d(v){vis[v]=1;size++;for(var j=off[v],e=off[v+1];j<e;j++){var w=adj[j];if(!vis[w])d(w)}}
+  size=0;d(s);
+  if(!u)return{comps:1,big:size};
+  var comps=1,big=size;
+  for(var i=0;i<n;i++)if(!vis[i]){size=0;d(i);comps++;if(size>big)big=size}
+  return{comps:comps,big:big};
+}
+function time(fn,g,s,all,reps){
+  var t0=performance.now(),res;
+  for(var i=0;i<reps;i++)res=fn(g,s,all);
+  return{ms:(performance.now()-t0)/reps,res:res};
+}
+function fmt(x){return x<1?x.toFixed(4):x.toFixed(2)}
+
+async function run(){
+  var algo=document.querySelector('input[name=algo]:checked').value,all=$("mode").value==="all";
+  var reps=Math.max(1,Math.min(500,+$("reps").value||1)),s0=+$("start").value||0;
+  var sizes=$("sizes").value.split(",").map(function(x){return Math.round(+x.trim())}).filter(function(x){return x>=1}).map(function(x){return Math.min(x,G.n)});
+  sizes=Array.from(new Set(sizes)).sort(function(a,b){return a-b});
+  if(!sizes.length){$("rmsg").textContent="Masukkan setidaknya satu ukuran input yang valid.";$("rmsg").className="msg err";return}
+  $("run").disabled=true;$("rmsg").className="msg";
+  var rows=[],labels=[],di=[],dr=[],tb=$("tbl").tBodies[0];tb.innerHTML="";
+  for(var k=0;k<sizes.length;k++){
+    var n=sizes[k],s=Math.min(s0,n-1);$("rmsg").textContent="Mengukur V = "+n+" ("+(k+1)+"/"+sizes.length+")…";
+    await new Promise(function(r){setTimeout(r,15)});
+    var g=csr(n),ti=null,tr=null,recErr=false;
+    if(algo!=="rec"){dfsIter(g,s,all);ti=time(dfsIter,g,s,all,reps)}
+    if(algo!=="iter"){
+      try{dfsRec(g,s,all);tr=time(dfsRec,g,s,all,reps)}catch(e){if(e instanceof RangeError)recErr=true;else throw e}
+    }
+    var res=(ti||tr||{res:{comps:"-",big:"-"}}).res;
+    labels.push(n);di.push(ti?ti.ms:null);dr.push(tr?tr.ms:null);
+    var ratio=ti&&tr?(tr.ms/ti.ms).toFixed(2)+"×":"-";
+    var tr_=document.createElement("tr");
+    tr_.innerHTML="<td>"+n+"</td><td>"+g.m.toLocaleString("id-ID")+'</td><td class="i">'+(ti?fmt(ti.ms):"-")+'</td><td class="r">'+(recErr?"stack overflow":tr?fmt(tr.ms):"-")+"</td><td>"+ratio+"</td><td>"+res.comps+"</td><td>"+res.big+"</td>";
+    tb.appendChild(tr_);
+    draw(labels,di,dr,algo);
+  }
+  $("rmsg").textContent="Selesai. Setiap nilai adalah rata-rata dari "+reps+" pengulangan, termasuk alokasi array visited.";
+  $("run").disabled=false;
+}
+function draw(labels,di,dr,algo){
+  var cs=getComputedStyle(document.documentElement),ci=cs.getPropertyValue("--iter").trim(),cr=cs.getPropertyValue("--rec").trim(),tc=cs.getPropertyValue("--muted").trim(),gc=cs.getPropertyValue("--line").trim();
+  var ds=[];
+  if(algo!=="rec")ds.push({label:"Iteratif",data:di,borderColor:ci,backgroundColor:ci,tension:.2});
+  if(algo!=="iter")ds.push({label:"Rekursif",data:dr,borderColor:cr,backgroundColor:cr,tension:.2});
+  if(chart)chart.destroy();
+  chart=new Chart($("chart"),{type:"line",data:{labels:labels,datasets:ds},options:{responsive:true,maintainAspectRatio:false,animation:false,spanGaps:true,
+    plugins:{legend:{labels:{color:tc}}},
+    scales:{x:{title:{display:true,text:"Jumlah akun (V)",color:tc},ticks:{color:tc},grid:{color:gc}},y:{title:{display:true,text:"Waktu rata-rata (ms)",color:tc},ticks:{color:tc},grid:{color:gc},beginAtZero:true}}}});
+}
+
+$("src").addEventListener("change",function(){
+  var f=this.value==="file";$("fbox").hidden=!f;
+  if(!f){synth();showG();$("gmsg").textContent="Graf sintetis: komunitas padat dengan sedikit penghubung, ukurannya menyerupai ego-Facebook (4.039 akun, sekitar 88 ribu sisi)."}
+  else $("gmsg").textContent="Pilih berkas facebook_combined.txt dari snap.stanford.edu/data/ego-Facebook.html."
+});
+$("file").addEventListener("change",function(){
+  var f=this.files[0];if(!f)return;
+  var r=new FileReader();r.onload=function(){try{parse(r.result);showG();$("gmsg").className="msg";$("gmsg").textContent="Dataset dimuat: "+f.name+". Id akun dipetakan ulang ke 0…V-1 sesuai urutan kemunculan."}catch(e){$("gmsg").className="msg err";$("gmsg").textContent=e.message}};
+  r.readAsText(f)});
+$("run").addEventListener("click",function(){
+  if(!G.n){return}
+  run().catch(function(e){$("rmsg").className="msg err";$("rmsg").textContent="Terjadi kesalahan: "+e.message;$("run").disabled=false});
+});
+synth();showG();$("gmsg").textContent="Graf sintetis: komunitas padat dengan sedikit penghubung, ukurannya menyerupai ego-Facebook (4.039 akun, sekitar 88 ribu sisi).";
+})();
+</script>
+</body>
+</html>
